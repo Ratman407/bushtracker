@@ -1,4 +1,4 @@
-const APP_VERSION = '0.7.23';
+const APP_VERSION = '0.7.24';
 const SCHEMA_VERSION = 6;
 const CONTENT_VERSION = 2;
 const STORAGE_KEY = 'bushtrack-v06';
@@ -537,7 +537,12 @@ function save(){
   state.meta.lastSavedAt=new Date().toISOString();state.meta.lastVersion=APP_VERSION;state.meta.contentVersion=CONTENT_VERSION;state.meta.timeZone=state.meta.timeZone||resolvedTimeZone();
   const raw=JSON.stringify(state), staging={checksum:checksumString(raw),savedAt:state.meta.lastSavedAt,data:state};
   try{
-    safeSetItem(STAGING_KEY,JSON.stringify(staging));
+    if(!safeSetItem(STAGING_KEY,JSON.stringify(staging))){
+      // Preserve the actual Safari storage error (often QuotaExceededError).
+      // Never verify a stale stage or overwrite the useful diagnostic.
+      updateStorageWarning();
+      return false;
+    }
     const verify=JSON.parse(storageGet(STAGING_KEY)||'null');
     if(!verify||verify.checksum!==checksumString(JSON.stringify(verify.data))||!validateState(verify.data))throw new Error('Staging verification failed');
     const previous=storageGet(STORAGE_KEY);if(previous){safeSetItem(LAST_GOOD_KEY,previous);state.backend.storage.lastKnownGoodAt=state.meta.lastSavedAt;}
@@ -545,6 +550,37 @@ function save(){
     storageRemove(STAGING_KEY);state.backend.storage.lastAtomicCommitAt=state.meta.lastSavedAt;lastRuntimeSaveAt=state.meta.lastSavedAt;
     updateStorageWarning();return true;
   }catch(e){runtimeStorageError=`Atomic save failed: ${e.message||e}`;updateStorageWarning();return false;}
+}
+function repairLocalSaveStorage(){
+  // Only the user can trigger this after confirming a save export exists.
+  if(!confirm('Have you saved your latest BushTrack .json export to Files?\\n\\nThis repair removes only an unfinished temporary save and older rotating LOCAL backups. It keeps the current game and newest local backup.'))return;
+  if(!state||!validateState(state)){alert('Current game state is invalid. Repair stopped; do not clear Safari data.');return;}
+  try{
+    const backups=readBackups();
+    // The staging area is scratch space, never the active game save.
+    storageRemove(STAGING_KEY);
+    let removed=0;
+    if(backups.length>1){
+      if(!safeSetItem(BACKUP_KEY,JSON.stringify(backups.slice(0,1)))){
+        alert('Could not compact local backups: '+(runtimeStorageError||'Safari storage problem'));
+        updateStorageWarning();return;
+      }
+      removed=backups.length-1;
+    }
+    // Do not remove STORAGE_KEY or LAST_GOOD_KEY.
+    if(save()){
+      addEvent('Save storage repaired',removed+' old local rotating backups cleared; current progress saved. External export untouched.','system');
+      render();
+      alert('BushTrack saved successfully. '+removed+' old local backups cleared. Your current game and newest local backup were kept.');
+    }else{
+      alert('Save is still failing: '+(runtimeStorageError||'Unknown storage error')+
+        '\\n\\nKeep your exported backup. Do not reset Safari or restore an older save.');
+    }
+  }catch(e){
+    runtimeStorageError='Storage repair stopped: '+(e.message||e);
+    updateStorageWarning();
+    alert(runtimeStorageError);
+  }
 }
 function restoreLastKnownGood(){
   const raw=storageGet(LAST_GOOD_KEY);if(!raw){alert('No last-known-good save is stored yet.');return;}
@@ -796,6 +832,7 @@ function renderSettings(){
 }
 function setupSettingsActions(){
   $('#backupNowBtn')?.addEventListener('click',()=>{createBackup('Manual local backup');addEvent('Local backup','Manual rotating backup created.','system');render();});
+  $('#repairSaveStorageBtn')?.addEventListener('click',repairLocalSaveStorage);
   $('#exportSaveBtn')?.addEventListener('click',exportSave);
   $('#importSaveBtn')?.addEventListener('click',openImportPicker);
   $('#importFileInput')?.addEventListener('change',e=>handleImportFile(e.target.files?.[0]));
