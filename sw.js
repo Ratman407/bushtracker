@@ -1,4 +1,4 @@
-const CACHE='bushtrack-v0723-history-backfill';
+const CACHE='bushtrack-v0724-save-repair';
 const FILES=[
   './','./index.html','./style-v06.css','./style-v061.css','./visual-v070.css','./milestones-v0720.css',
   './app-v06.js','./hotfix-v061.js','./stats-v064.js','./updatefix-v070.js','./visual-v070.js','./visualfix-v070.js','./approachfix-v070.js','./animal-images-v071.js','./step-backfill-v072.js','./missed-hunt-v0718.js','./distance-sync-v0722.js','./distance-history-v0723.js','./weekly-step-sync-v0719.js','./milestones-v0720.js','./fitness-entry-v0721.js',
