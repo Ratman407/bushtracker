@@ -630,7 +630,11 @@ function createBackup(reason='Automatic backup'){
     envelope.checksum=checksumString(JSON.stringify(envelope.data));
     const backups=readBackups();
     backups.unshift(envelope);
-    const ok=safeSetItem(BACKUP_KEY,JSON.stringify(backups.slice(0,MAX_BACKUPS)));
+    let ok=safeSetItem(BACKUP_KEY,JSON.stringify(backups.slice(0,MAX_BACKUPS)));
+    if(!ok && /quota|storage.+full|space|exceeded/i.test(runtimeStorageError||'')){
+      // Preserve the newest backup even when there isn't room for two.
+      ok=safeSetItem(BACKUP_KEY,JSON.stringify(backups.slice(0,1)));
+    }
     if(ok){
       state.meta.lastBackupAt=envelope.createdAt;state.meta.lastBackupReason=reason;
     }
