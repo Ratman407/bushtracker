@@ -1,4 +1,4 @@
-const APP_VERSION = '0.7.24';
+const APP_VERSION = '0.7.25';
 const SCHEMA_VERSION = 6;
 const CONTENT_VERSION = 2;
 const STORAGE_KEY = 'bushtrack-v06';
@@ -6,7 +6,7 @@ const BACKUP_KEY = 'bushtrack-backups-v06';
 const STAGING_KEY = 'bushtrack-staging-v06';
 const LAST_GOOD_KEY = 'bushtrack-last-good-v06';
 const LEGACY_KEYS = ['bushtrack-v05','bushtrack-v04','bushtrack-v03','bushtrack-v02','bushtrack-v01'];
-const MAX_BACKUPS = 7;
+const MAX_BACKUPS = 2;
 const HISTORY_LIMITS = {events:1200,claimAudit:800,notifications:300,eventQueue:300};
 const DEFAULT_FEATURE_FLAGS = {conditioning:true,worldQueue:true,persistentAnimals:true,loadouts:true,camps:true,glassing:true,recoveryEconomy:true,trapPressure:true,notifications:false,cloudSync:false,fieldTestTools:false};
 const CONDITIONING_CONFIG = {milestoneStep:500,maxTier:6,momentum500:0.05,momentum1000:0.10};
@@ -535,18 +535,44 @@ function save(){
   state.version=6;state.schemaVersion=SCHEMA_VERSION;
   state.meta=state.meta||{};
   state.meta.lastSavedAt=new Date().toISOString();state.meta.lastVersion=APP_VERSION;state.meta.contentVersion=CONTENT_VERSION;state.meta.timeZone=state.meta.timeZone||resolvedTimeZone();
-  const raw=JSON.stringify(state), staging={checksum:checksumString(raw),savedAt:state.meta.lastSavedAt,data:state};
+  // A snapshot, not a live reference, keeps the staging checksum stable.
+  // If the save area is full, only older rotating backups may be compacted.
+  // Keep the current save, last-known-good save and newest full backup untouched.
+  const packageStaging=()=>{
+    const raw=JSON.stringify(state);
+    return {raw,staging:{checksum:checksumString(raw),savedAt:state.meta.lastSavedAt,data:JSON.parse(raw)}};
+  };
   try{
-    if(!safeSetItem(STAGING_KEY,JSON.stringify(staging))){
-      // Preserve the actual Safari storage error (often QuotaExceededError).
-      // Never verify a stale stage or overwrite the useful diagnostic.
-      updateStorageWarning();
-      return false;
+    let payload=packageStaging();
+    if(!safeSetItem(STAGING_KEY,JSON.stringify(payload.staging))){
+      const originalError=runtimeStorageError;
+      const quota=/quota|storage.+full|space|exceeded/i.test(originalError||'');
+      const backups=quota?readBackups():[];
+      if(!quota||backups.length<=1){
+        updateStorageWarning();
+        return false;
+      }
+      // Replacing backups atomically with their newest entry releases space.
+      if(!safeSetItem(BACKUP_KEY,JSON.stringify(backups.slice(0,1)))){
+        updateStorageWarning();
+        return false;
+      }
+      payload=packageStaging();
+      if(!safeSetItem(STAGING_KEY,JSON.stringify(payload.staging))){
+        updateStorageWarning();
+        return false;
+      }
     }
+    const raw=payload.raw;
     const verify=JSON.parse(storageGet(STAGING_KEY)||'null');
     if(!verify||verify.checksum!==checksumString(JSON.stringify(verify.data))||!validateState(verify.data))throw new Error('Staging verification failed');
-    const previous=storageGet(STORAGE_KEY);if(previous){safeSetItem(LAST_GOOD_KEY,previous);state.backend.storage.lastKnownGoodAt=state.meta.lastSavedAt;}
-    const ok=safeSetItem(STORAGE_KEY,raw);if(!ok)return false;
+    const previous=storageGet(STORAGE_KEY);
+    // Failure to refresh the old fallback is not fatal, provided the current
+    // staged save can commit. Never erase the existing fallback to make room.
+    if(previous && safeSetItem(LAST_GOOD_KEY,previous))
+      state.backend.storage.lastKnownGoodAt=state.meta.lastSavedAt;
+    const ok=safeSetItem(STORAGE_KEY,raw);
+    if(!ok){updateStorageWarning();return false;}
     storageRemove(STAGING_KEY);state.backend.storage.lastAtomicCommitAt=state.meta.lastSavedAt;lastRuntimeSaveAt=state.meta.lastSavedAt;
     updateStorageWarning();return true;
   }catch(e){runtimeStorageError=`Atomic save failed: ${e.message||e}`;updateStorageWarning();return false;}
