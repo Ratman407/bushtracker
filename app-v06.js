@@ -535,6 +535,9 @@ function save(){
   state.version=6;state.schemaVersion=SCHEMA_VERSION;
   state.meta=state.meta||{};
   state.meta.lastSavedAt=new Date().toISOString();state.meta.lastVersion=APP_VERSION;state.meta.contentVersion=CONTENT_VERSION;state.meta.timeZone=state.meta.timeZone||resolvedTimeZone();
+  // A successful commit should persist a healthy flag even when the
+  // previous attempt left the in-memory flag marked false.
+  state.meta.storageHealthy=true;
   // A snapshot, not a live reference, keeps the staging checksum stable.
   // If the save area is full, only older rotating backups may be compacted.
   // Keep the current save, last-known-good save and newest full backup untouched.
