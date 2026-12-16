@@ -1,6 +1,6 @@
 {
-  "version": "0.7.24",
+  "version": "0.7.25",
   "schema": 6,
   "content": 2,
-  "build": "2026-12-09-v0724-safari-storage-repair"
+  "build": "2026-12-17-v0725-storage-reliability"
 }
