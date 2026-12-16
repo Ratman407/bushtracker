@@ -1,9 +1,12 @@
 /* BushTrack V0.6.4 hotfix: field results, banked steps, remote-camp ammo persistence, and walk-back-to-fish fix. */
 (function(){
   const HOTFIX_VERSION='0.6.4';
+  // The field hotfix is retained for compatibility, but must not overwrite
+  // the newer app version shown to players.
   const versionTag=document.querySelector('.topbar .eyebrow');
-  if(versionTag)versionTag.textContent='V0.6.4 FIELD FIX';
-  document.title='BushTrack V0.6.4';
+  if(versionTag && typeof APP_VERSION==='string')
+    versionTag.textContent='V'+APP_VERSION+' SAVE RELIABILITY';
+  if(typeof APP_VERSION==='string')document.title='BushTrack V'+APP_VERSION;
 
   function ensureResultModal(){let modal=document.getElementById('fieldResultModal');if(modal)return modal;modal=document.createElement('div');modal.id='fieldResultModal';modal.className='hidden';modal.innerHTML='<div id="fieldResultPanel"><div id="fieldResultEyebrow">FIELD RESULT</div><h2 id="fieldResultTitle">Result</h2><p id="fieldResultText"></p><button id="fieldResultBtn" type="button">Continue</button></div>';document.body.appendChild(modal);const style=document.createElement('style');style.textContent=`#fieldResultModal{position:fixed;inset:0;z-index:99999;background:rgba(3,8,4,.82);display:flex;align-items:center;justify-content:center;padding:24px;backdrop-filter:blur(5px)}#fieldResultModal.hidden{display:none}#fieldResultPanel{width:min(520px,100%);background:#122018;border:1px solid #526842;border-radius:28px;padding:28px;box-shadow:0 22px 70px rgba(0,0,0,.55);color:#edf0e8}#fieldResultEyebrow{font-size:.78rem;letter-spacing:.18em;font-weight:800;color:#d8c489;margin-bottom:10px}#fieldResultTitle{font-size:2rem;line-height:1.05;margin:0 0 16px;color:#f4f5ef}#fieldResultText{white-space:pre-line;font-size:1.08rem;line-height:1.55;color:#c2c8bd;margin:0 0 24px}#fieldResultBtn{width:100%;border:0;border-radius:18px;padding:17px 18px;font-size:1.05rem;font-weight:800;background:#a8c16f;color:#0b120d}`;document.head.appendChild(style);return modal;}
   let resultAction=null;
